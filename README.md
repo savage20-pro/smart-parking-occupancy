@@ -71,7 +71,7 @@ Possible fixes: cut the space with its real polygon (mask the neighbours), more 
 ## Repository
 
 - `streamlit_app.py` — the web app
-- `model/parking_model.onnx` — MobileNetV2 exported to ONNX (the app uses onnxruntime, no TensorFlow needed)
+- `model/parking_model.onnx.part0-2` — MobileNetV2 exported to ONNX, split in 3 parts because of the GitHub upload limit (the app joins them; on Linux: `cat parking_model.onnx.part* > parking_model.onnx`)
 - `layouts.json` — marked parking spaces for each camera
 - `samples/` — test frames for the demo (with their PKLot labels)
 - `notebook/Smart_Parking_Emir_Anis.ipynb` — data preparation, training, evaluation and YOLO baseline (Google Colab)

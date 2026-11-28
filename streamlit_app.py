@@ -22,7 +22,10 @@ GEMINI_MODELS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", 
 
 @st.cache_resource
 def load_model():
-    return ort.InferenceSession(os.path.join(HERE, "model", "parking_model.onnx"), providers=["CPUExecutionProvider"])
+    # the ONNX file is stored in 3 parts (GitHub web upload limit); join them in memory
+    parts = sorted(f for f in os.listdir(os.path.join(HERE, "model")) if f.startswith("parking_model.onnx.part"))
+    data = b"".join(open(os.path.join(HERE, "model", f), "rb").read() for f in parts)
+    return ort.InferenceSession(data, providers=["CPUExecutionProvider"])
 
 
 @st.cache_data
