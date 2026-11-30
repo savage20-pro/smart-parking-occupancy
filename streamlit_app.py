@@ -3,6 +3,7 @@
 # leadingindia.ai Teaching Project #84
 import json
 import os
+import time
 
 import numpy as np
 import onnxruntime as ort
@@ -87,33 +88,45 @@ def draw(image, spaces, probs):
     return Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
 
 
+def basic_advice(free, total):
+    """Simple rule-based text, shown only when the LLM is not available."""
+    if free == 0:
+        return "The lot is full: show 'FULL' on the entrance sign and send drivers to another parking."
+    if free / total < 0.1:
+        return f"Only {free} spaces are free: drivers should hurry, the operator can prepare the 'FULL' sign."
+    return f"{free} of {total} spaces are free: it is worth coming. Unsure spaces should be checked by a person."
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
 def ask_llm(summary):
     key = get_secret("GEMINI_API_KEY")
     if not key:
-        return "LLM is not connected (no GEMINI_API_KEY in the app secrets).", None
+        return None, "no GEMINI_API_KEY in the app secrets"
     prompt = ("You help drivers and the operator of a parking lot. A camera model counted the spaces: "
               f"{summary}. Write 3 short sentences: one for drivers (is it worth coming, which area to go to), "
               "one for the operator (any action, e.g. show 'FULL' on the entrance sign), and one reminding that "
               "unsure spaces should be checked by a person.")
     errors = []
-    for model in GEMINI_MODELS:
-        try:
-            body = {"model": model, "max_tokens": 1000, "reasoning_effort": "low",
-                    "messages": [{"role": "user", "content": prompt}]}
-            r = requests.post(GEMINI_URL, headers={"Authorization": f"Bearer {key}"}, timeout=30, json=body)
-            if r.status_code == 400:            # some models do not accept reasoning_effort
-                body.pop("reasoning_effort")
+    for attempt in range(2):                     # Gemini free tier is sometimes busy (HTTP 503/429)
+        for model in GEMINI_MODELS:
+            try:
+                body = {"model": model, "max_tokens": 1000, "reasoning_effort": "low",
+                        "messages": [{"role": "user", "content": prompt}]}
                 r = requests.post(GEMINI_URL, headers={"Authorization": f"Bearer {key}"}, timeout=30, json=body)
-            if r.status_code == 200:
-                text = r.json()["choices"][0]["message"]["content"]
-                if text and text.strip():
-                    return text.strip(), model
-                errors.append(f"{model}: empty answer")
-            else:
-                errors.append(f"{model}: HTTP {r.status_code}")
-        except Exception as e:
-            errors.append(f"{model}: {type(e).__name__}")
-    return "LLM is not available right now (" + "; ".join(errors) + ").", None
+                if r.status_code == 400:        # some models do not accept reasoning_effort
+                    body.pop("reasoning_effort")
+                    r = requests.post(GEMINI_URL, headers={"Authorization": f"Bearer {key}"}, timeout=30, json=body)
+                if r.status_code == 200:
+                    text = r.json()["choices"][0]["message"]["content"]
+                    if text and text.strip():
+                        return text.strip(), model
+                    errors.append(f"{model}: empty answer")
+                else:
+                    errors.append(f"{model}: HTTP {r.status_code}")
+            except Exception as e:
+                errors.append(f"{model}: {type(e).__name__}")
+        time.sleep(3)
+    return None, "; ".join(errors[-3:])
 
 
 st.set_page_config(page_title="Smart Parking", page_icon="🅿️", layout="wide")
@@ -176,10 +189,13 @@ if image is not None:
                "free by area: " + ", ".join(f"{z} {zones[z][1]} of {zones[z][0]}" for z in zones))
     st.subheader("Advice (LLM)")
     with st.spinner("Asking the LLM..."):
-        text, model_used = ask_llm(summary)
-    st.write(text)
-    if model_used:
-        st.caption(f"Model: {model_used} (Google Gemini API)")
+        text, info = ask_llm(summary)
+    if text:
+        st.write(text)
+        st.caption(f"Model: {info} (Google Gemini API)")
+    else:
+        st.write(basic_advice(free, total))
+        st.caption(f"The LLM is not available right now ({info}), so this is a simple automatic text. Try again later.")
 
 with st.expander("About the model"):
     st.markdown(
