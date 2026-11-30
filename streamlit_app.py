@@ -97,11 +97,19 @@ def basic_advice(free, total):
     return f"{free} of {total} spaces are free: it is worth coming. Unsure spaces should be checked by a person."
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
 def ask_llm(summary):
+    """Returns (text, model) or (None, reason). Only successful answers are cached."""
     key = get_secret("GEMINI_API_KEY")
     if not key:
         return None, "no GEMINI_API_KEY in the app secrets"
+    try:
+        return _ask_gemini(summary, key)
+    except RuntimeError as e:
+        return None, str(e)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _ask_gemini(summary, key):
     prompt = ("You help drivers and the operator of a parking lot. A camera model counted the spaces: "
               f"{summary}. Write 3 short sentences: one for drivers (is it worth coming, which area to go to), "
               "one for the operator (any action, e.g. show 'FULL' on the entrance sign), and one reminding that "
@@ -126,7 +134,7 @@ def ask_llm(summary):
             except Exception as e:
                 errors.append(f"{model}: {type(e).__name__}")
         time.sleep(3)
-    return None, "; ".join(errors[-3:])
+    raise RuntimeError("; ".join(errors[-3:]))   # exceptions are not cached, so the next visit tries again
 
 
 st.set_page_config(page_title="Smart Parking", page_icon="🅿️", layout="wide")
