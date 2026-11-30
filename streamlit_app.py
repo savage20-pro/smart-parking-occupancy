@@ -17,7 +17,7 @@ LOTS = {"pucpr": "PUCPR (large lot, 10th floor view)",
         "ufpr04": "UFPR04 (small lot, side view)",
         "ufpr05": "UFPR05 (medium lot, side view)"}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-GEMINI_MODELS = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash"]
+GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest"]
 
 
 @st.cache_resource
