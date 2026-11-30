@@ -17,7 +17,7 @@ LOTS = {"pucpr": "PUCPR (large lot, 10th floor view)",
         "ufpr04": "UFPR04 (small lot, side view)",
         "ufpr05": "UFPR05 (medium lot, side view)"}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-GEMINI_MODELS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash"]
+GEMINI_MODELS = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash"]
 
 
 @st.cache_resource
@@ -95,19 +95,25 @@ def ask_llm(summary):
               f"{summary}. Write 3 short sentences: one for drivers (is it worth coming, which area to go to), "
               "one for the operator (any action, e.g. show 'FULL' on the entrance sign), and one reminding that "
               "unsure spaces should be checked by a person.")
-    last = None
+    errors = []
     for model in GEMINI_MODELS:
         try:
-            r = requests.post(GEMINI_URL, headers={"Authorization": f"Bearer {key}"}, timeout=60,
-                              json={"model": model, "max_tokens": 1000, "messages": [{"role": "user", "content": prompt}]})
+            body = {"model": model, "max_tokens": 1000, "reasoning_effort": "low",
+                    "messages": [{"role": "user", "content": prompt}]}
+            r = requests.post(GEMINI_URL, headers={"Authorization": f"Bearer {key}"}, timeout=30, json=body)
+            if r.status_code == 400:            # some models do not accept reasoning_effort
+                body.pop("reasoning_effort")
+                r = requests.post(GEMINI_URL, headers={"Authorization": f"Bearer {key}"}, timeout=30, json=body)
             if r.status_code == 200:
                 text = r.json()["choices"][0]["message"]["content"]
                 if text and text.strip():
                     return text.strip(), model
-            last = f"HTTP {r.status_code}"
+                errors.append(f"{model}: empty answer")
+            else:
+                errors.append(f"{model}: HTTP {r.status_code}")
         except Exception as e:
-            last = type(e).__name__
-    return f"LLM is not available right now ({last}).", None
+            errors.append(f"{model}: {type(e).__name__}")
+    return "LLM is not available right now (" + "; ".join(errors) + ").", None
 
 
 st.set_page_config(page_title="Smart Parking", page_icon="🅿️", layout="wide")
